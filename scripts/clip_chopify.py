@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def write_json(path: Path, data: object) -> None:
@@ -38,6 +41,25 @@ def resolve_chopify_python(chopify_path: Path, override: str | None) -> Path:
         if candidate.is_file():
             return candidate
     return Path(sys.executable)
+
+
+def chopify_env(args: argparse.Namespace) -> dict[str, str]:
+    """Give Chopify's yt-dlp subprocess a repo-local config (IPv4 fix)."""
+    env = os.environ.copy()
+    if args.no_ytdlp_config:
+        return env
+    config = Path(args.ytdlp_config).expanduser()
+    if not config.is_absolute():
+        config = ROOT / config
+    if (config / "yt-dlp" / "config").is_file():
+        env["XDG_CONFIG_HOME"] = str(config)
+    else:
+        print(
+            f"warning: no yt-dlp config at {config}/yt-dlp/config; "
+            "downloads may hang on IPv6",
+            file=sys.stderr,
+        )
+    return env
 
 
 def build_command(
@@ -150,7 +172,7 @@ def run_one(
     print(f"\n=== {video_id}: {candidate.get('title', '')[:80]}")
     print(f"    {shlex.join(command)}", flush=True)
     try:
-        proc = subprocess.run(command, check=False)
+        proc = subprocess.run(command, check=False, env=chopify_env(args))
         returncode = proc.returncode
     except (OSError, subprocess.SubprocessError) as exc:
         returncode = 1
@@ -218,6 +240,16 @@ def main() -> int:
         help="Extra Chopify argument; repeat for multiple values",
     )
     parser.add_argument(
+        "--ytdlp-config",
+        default=str(ROOT / ".ytdlp-config"),
+        help="Directory whose yt-dlp/config is used for Chopify downloads",
+    )
+    parser.add_argument(
+        "--no-ytdlp-config",
+        action="store_true",
+        help="Do not override XDG_CONFIG_HOME for Chopify downloads",
+    )
+    parser.add_argument(
         "--execute", action="store_true", help="Actually run Chopify and render"
     )
     args = parser.parse_args()
@@ -254,6 +286,10 @@ def main() -> int:
     print(f"[{mode}] {len(unique)} candidate(s)")
     print(f"[{mode}] Chopify: {chopify_path}")
     print(f"[{mode}] Python:   {python}")
+    print(
+        f"[{mode}] yt-dlp config: "
+        f"{'disabled' if args.no_ytdlp_config else args.ytdlp_config}"
+    )
     print(
         f"[{mode}] settings: min-score={args.min_score} style={args.style} "
         f"aspect={args.aspect} max-clips={args.max_clips or 'all'}"

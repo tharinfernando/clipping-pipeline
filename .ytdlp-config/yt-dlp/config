@@ -1,0 +1,2 @@
+--force-ipv4
+--socket-timeout 10
