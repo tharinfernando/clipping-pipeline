@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+
+# Generated pipeline artifacts
+candidates.json
+processed_ids.json
+rendered_manifest.json
+work/
+output_clips/
